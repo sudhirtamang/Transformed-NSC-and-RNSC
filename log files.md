@@ -1,0 +1,22 @@
+- Received Shaokang code from Prof. Mai on 17 NOV, 2026.
+
+- Folder "17 NOV, 2026" Shaokang code is used to replicate the results from the paper 
+  titled **The robust nearest shrunken centroids classifier for high-dimensional heavy-tailed data**
+
+- "17NOV2026" found FarmTest was removed from CRAN, used AI to install the library "FarmTest" using the code below
+
+      install.packages(c("Rcpp", "RcppArmadillo"))
+      url <- "https://cran.r-project.org/src/contrib/Archive/FarmTest/FarmTest_2.2.0.tar.gz"
+      tf  <- tempfile(fileext = ".tar.gz")
+      download.file(url, tf, mode = "wb")
+      td  <- tempfile(); untar(tf, exdir = td)
+      pkg <- file.path(td, "FarmTest")
+      # remove the old C++11 requirement from the build files
+      for (f in list.files(file.path(pkg, "src"), pattern = "^Makevars", full.names = TRUE)) {
+        x <- readLines(f); writeLines(x[!grepl("CXX_STD", x)], f)
+      }
+      d <- file.path(pkg, "DESCRIPTION")
+      x <- readLines(d); writeLines(x[!grepl("^SystemRequirements", x)], d)
+      install.packages(pkg, repos = NULL, type = "source")
+      library(FarmTest)
+      

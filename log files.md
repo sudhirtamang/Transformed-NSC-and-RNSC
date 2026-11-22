@@ -3,7 +3,7 @@
 - Folder "17 NOV, 2026" Shaokang code is used to replicate the results from the paper 
   titled **The robust nearest shrunken centroids classifier for high-dimensional heavy-tailed data**
 
-- "17NOV2026" found FarmTest was removed from CRAN, used AI to install the library "FarmTest" using the code below
+- On 17NOV2026 found FarmTest was removed from CRAN, used AI to install the library "FarmTest" using the code below
 
       install.packages(c("Rcpp", "RcppArmadillo"))
       url <- "https://cran.r-project.org/src/contrib/Archive/FarmTest/FarmTest_2.2.0.tar.gz"
@@ -20,3 +20,5 @@
       install.packages(pkg, repos = NULL, type = "source")
       library(FarmTest)
       
+- Inside the folder "17 NOV, 2026", the code is used to replicate the original results after the code is consolidated.
+- inside the folder "22 NOV, 2026", contamination added on the generated data.

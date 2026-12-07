@@ -1,6 +1,7 @@
 # This file replicated the Table 1 in "The robust nearest shrunken centroids classifier for 
 # high-dimensional heavy-tailed data. this code is just the reorganization of the cdoe form the original author.
 
+rm(list=ls())
 library(MASS)
 library(parallel)
 library(LaplacesDemon)
@@ -16,10 +17,21 @@ source("pampred.R")
 source("pamr_cv1.R")
 source("simulation.functions.R")
 
+run.one <- function(d, fname) {
+  assign("a1", list(d$X),  envir = .GlobalEnv)
+  assign("a2", list(d$Y),  envir = .GlobalEnv)
+  assign("b1", list(d$Xt), envir = .GlobalEnv)
+  assign("b2", list(d$Yt), envir = .GlobalEnv)
+  get(fname)(1)
+}
 
-R <- 10
 
-cl <- makeCluster(ceiling(detectCores()*.66))
+R <- 200
+p <- 2000
+
+n.cores <- as.integer(Sys.getenv("SLURM_CPUS_PER_TASK", unset = "1"))
+message("Cores used: ", n.cores)
+cl <- makeCluster(n.cores)
 clusterCall(cl, setwd, getwd())     
 # Load packages and source files on every worker (once)
 clusterEvalQ(cl, {
@@ -33,13 +45,13 @@ clusterEvalQ(cl, {
 # Send all method functions to the workers (once)
 clusterExport(cl, c(ls(pattern = "^(Med|RNSC|SOS\\.Logistic|SVM|TF\\.RNSC)\\.[AB][1-4]$")))
 
-vars <- c("n", "p", "K", "MuK", "h1", "h2", "a1", "a2", "b1", "b2")
+vars <- c("n", "p", "K", "h1", "h2")
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===================================A1============================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
-p <- 2000
+
 K <- 2
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -52,10 +64,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -71,28 +80,27 @@ for (ii in 1:R) {
   X <- X+A
   At <- matrix(rnorm(n*p),n,p)
   Xt <- Xt+At
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 
 h1 <- (1:60)*0.1;  h2 <- (20:80)*0.1
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.A1    <- parLapply(cl, 1:R, Med.A1)
-clusterSetRNGStream(cl, 123); Res.RNSC.A1   <- parLapply(cl, 1:R, RNSC.A1)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.A1 <- parLapply(cl, 1:R, TF.RNSC.A1)
-clusterSetRNGStream(cl, 123); Res.SOS.A1    <- parLapply(cl, 1:R, SOS.Logistic.A1)
-clusterSetRNGStream(cl, 123); Res.SVM.A1    <- parLapply(cl, 1:R, SVM.A1)
+clusterSetRNGStream(cl, 123); Res.Med.A1     <- parLapply(cl, dat, run.one, fname = "Med.A1")
+clusterSetRNGStream(cl, 123); Res.RNSC.A1    <- parLapply(cl, dat, run.one, fname = "RNSC.A1")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.A1 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.A1")
+clusterSetRNGStream(cl, 123); Res.SOS.A1     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.A1")
+clusterSetRNGStream(cl, 123); Res.SVM.A1     <- parLapply(cl, dat, run.one, fname = "SVM.A1")
 
+save(Res.Med.A1, Res.RNSC.A1, Res.TF.RNSC.A1, Res.SOS.A1, Res.SVM.A1, file = "Res_A1.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # =====================================A2==========================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
-p <- 2000
+
 K <- 2
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -105,10 +113,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -124,20 +129,21 @@ for (ii in 1:R) {
   X <- X+A
   At <- matrix(rt(n*p,df=3),n,p)
   Xt <- Xt+At
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 
 h1 <- (1:40)*0.05; h2 <- (1:40)*0.05
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.A2    <- parLapply(cl, 1:R, Med.A2)
-clusterSetRNGStream(cl, 123); Res.RNSC.A2   <- parLapply(cl, 1:R, RNSC.A2)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.A2 <- parLapply(cl, 1:R, TF.RNSC.A2)
-clusterSetRNGStream(cl, 123); Res.SOS.A2    <- parLapply(cl, 1:R, SOS.Logistic.A2)
-clusterSetRNGStream(cl, 123); Res.SVM.A2    <- parLapply(cl, 1:R, SVM.A2)
+clusterSetRNGStream(cl, 123); Res.Med.A2     <- parLapply(cl, dat, run.one, fname = "Med.A2")
+clusterSetRNGStream(cl, 123); Res.RNSC.A2    <- parLapply(cl, dat, run.one, fname = "RNSC.A2")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.A2 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.A2")
+clusterSetRNGStream(cl, 123); Res.SOS.A2     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.A2")
+clusterSetRNGStream(cl, 123); Res.SVM.A2     <- parLapply(cl, dat, run.one, fname = "SVM.A2")
+
+
+save(Res.Med.A2, Res.RNSC.A2, Res.TF.RNSC.A2, Res.SOS.A2, Res.SVM.A2, file = "Res_A2.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # =====================================A3==========================================>>>>>>>>>>>>>>>>>>>
@@ -145,7 +151,7 @@ clusterSetRNGStream(cl, 123); Res.SVM.A2    <- parLapply(cl, 1:R, SVM.A2)
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
 
-p <- 2000
+
 K <- 2
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -158,10 +164,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -177,18 +180,19 @@ for (ii in 1:R) {
   X <- X+A
   At <- matrix(rnormm(n*p,c(0.99,0.01),c(0,10),c(1,1)),n,p)
   Xt <- Xt+At
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 h1 <- (1:40)*0.05; h2 <- (1:40)*0.05
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.A3    <- parLapply(cl, 1:R, Med.A3)
-clusterSetRNGStream(cl, 123); Res.RNSC.A3   <- parLapply(cl, 1:R, RNSC.A3)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.A3 <- parLapply(cl, 1:R, TF.RNSC.A3)
-clusterSetRNGStream(cl, 123); Res.SOS.A3    <- parLapply(cl, 1:R, SOS.Logistic.A3)
-clusterSetRNGStream(cl, 123); Res.SVM.A3    <- parLapply(cl, 1:R, SVM.A3)
+clusterSetRNGStream(cl, 123); Res.Med.A3     <- parLapply(cl, dat, run.one, fname = "Med.A3")
+clusterSetRNGStream(cl, 123); Res.RNSC.A3    <- parLapply(cl, dat, run.one, fname = "RNSC.A3")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.A3 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.A3")
+clusterSetRNGStream(cl, 123); Res.SOS.A3     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.A3")
+clusterSetRNGStream(cl, 123); Res.SVM.A3     <- parLapply(cl, dat, run.one, fname = "SVM.A3")
+
+
+save(Res.Med.A3, Res.RNSC.A3, Res.TF.RNSC.A3, Res.SOS.A3, Res.SVM.A3, file = "Res_A3.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ========================================A4=======================================>>>>>>>>>>>>>>>>>>>
@@ -197,7 +201,7 @@ clusterSetRNGStream(cl, 123); Res.SVM.A3    <- parLapply(cl, 1:R, SVM.A3)
 
 
 
-p <- 2000
+
 K <- 2
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -210,10 +214,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -231,20 +232,20 @@ for (ii in 1:R) {
   At <- matrix(rt(n*p,df=4),n,p)
   Bt <- matrix((-9)*rbinom(n*p,1,0.01),n,p)
   Xt <- Xt+At+Bt
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 h1 <- (1:40)*0.05; h2 <- (1:40)*0.05
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.A4    <- parLapply(cl, 1:R, Med.A4)
-clusterSetRNGStream(cl, 123); Res.RNSC.A4   <- parLapply(cl, 1:R, RNSC.A4)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.A4 <- parLapply(cl, 1:R, TF.RNSC.A4)
-clusterSetRNGStream(cl, 123); Res.SOS.A4    <- parLapply(cl, 1:R, SOS.Logistic.A4)
-clusterSetRNGStream(cl, 123); Res.SVM.A4    <- parLapply(cl, 1:R, SVM.A4)
+clusterSetRNGStream(cl, 123); Res.Med.A4     <- parLapply(cl, dat, run.one, fname = "Med.A4")
+clusterSetRNGStream(cl, 123); Res.RNSC.A4    <- parLapply(cl, dat, run.one, fname = "RNSC.A4")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.A4 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.A4")
+clusterSetRNGStream(cl, 123); Res.SOS.A4     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.A4")
+clusterSetRNGStream(cl, 123); Res.SVM.A4     <- parLapply(cl, dat, run.one, fname = "SVM.A4")
 
+
+save(Res.Med.A4, Res.RNSC.A4, Res.TF.RNSC.A4, Res.SOS.A4, Res.SVM.A4, file = "Res_A4.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ========================================B1=======================================>>>>>>>>>>>>>>>>>>>
@@ -252,7 +253,7 @@ clusterSetRNGStream(cl, 123); Res.SVM.A4    <- parLapply(cl, 1:R, SVM.A4)
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
 
-p <- 2000
+
 K <- 4
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -267,10 +268,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -286,20 +284,20 @@ for (ii in 1:R) {
   X <- X+A
   At <- matrix(rnorm(n*p),n,p)
   Xt <- Xt+At
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 h1 <- (1:60)*0.1;  h2 <- (20:80)*0.1
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.B1    <- parLapply(cl, 1:R, Med.B1)
-clusterSetRNGStream(cl, 123); Res.RNSC.B1   <- parLapply(cl, 1:R, RNSC.B1)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.B1 <- parLapply(cl, 1:R, TF.RNSC.B1)
-clusterSetRNGStream(cl, 123); Res.SOS.B1    <- parLapply(cl, 1:R, SOS.Logistic.B1)
-clusterSetRNGStream(cl, 123); Res.SVM.B1    <- parLapply(cl, 1:R, SVM.B1)
+clusterSetRNGStream(cl, 123); Res.Med.B1     <- parLapply(cl, dat, run.one, fname = "Med.B1")
+clusterSetRNGStream(cl, 123); Res.RNSC.B1    <- parLapply(cl, dat, run.one, fname = "RNSC.B1")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.B1 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.B1")
+clusterSetRNGStream(cl, 123); Res.SOS.B1     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.B1")
+clusterSetRNGStream(cl, 123); Res.SVM.B1     <- parLapply(cl, dat, run.one, fname = "SVM.B1")
 
+
+save(Res.Med.B1, Res.RNSC.B1, Res.TF.RNSC.B1, Res.SOS.B1, Res.SVM.B1, file = "Res_B1.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ========================================B2=======================================>>>>>>>>>>>>>>>>>>>
@@ -307,7 +305,7 @@ clusterSetRNGStream(cl, 123); Res.SVM.B1    <- parLapply(cl, 1:R, SVM.B1)
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
 
-p <- 2000
+
 K <- 4
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -322,10 +320,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -341,26 +336,28 @@ for (ii in 1:R) {
   X <- X+A
   At <- matrix(rt(n*p,df=3),n,p)
   Xt <- Xt+At
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 h1 <- (1:40)*0.05; h2 <- (1:40)*0.05
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.B2    <- parLapply(cl, 1:R, Med.B2)
-clusterSetRNGStream(cl, 123); Res.RNSC.B2   <- parLapply(cl, 1:R, RNSC.B2)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.B2 <- parLapply(cl, 1:R, TF.RNSC.B2)
-clusterSetRNGStream(cl, 123); Res.SOS.B2    <- parLapply(cl, 1:R, SOS.Logistic.B2)
-clusterSetRNGStream(cl, 123); Res.SVM.B2    <- parLapply(cl, 1:R, SVM.B2)
+clusterSetRNGStream(cl, 123); Res.Med.B2     <- parLapply(cl, dat, run.one, fname = "Med.B2")
+clusterSetRNGStream(cl, 123); Res.RNSC.B2    <- parLapply(cl, dat, run.one, fname = "RNSC.B2")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.B2 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.B2")
+clusterSetRNGStream(cl, 123); Res.SOS.B2     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.B2")
+clusterSetRNGStream(cl, 123); Res.SVM.B2     <- parLapply(cl, dat, run.one, fname = "SVM.B2")
+
+
+
+save(Res.Med.B2, Res.RNSC.B2, Res.TF.RNSC.B2, Res.SOS.B2, Res.SVM.B2, file = "Res_B2.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ========================================B3=======================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
-p <- 2000
+
 K <- 4
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -375,10 +372,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -394,19 +388,20 @@ for (ii in 1:R) {
   X <- X+A
   At <- matrix(rnormm(n*p,c(0.99,0.01),c(0,10),c(1,1)),n,p)
   Xt <- Xt+At
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 h1 <- (1:40)*0.05; h2 <- (1:40)*0.05
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.B3    <- parLapply(cl, 1:R, Med.B3)
-clusterSetRNGStream(cl, 123); Res.RNSC.B3   <- parLapply(cl, 1:R, RNSC.B3)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.B3 <- parLapply(cl, 1:R, TF.RNSC.B3)
-clusterSetRNGStream(cl, 123); Res.SOS.B3    <- parLapply(cl, 1:R, SOS.Logistic.B3)
-clusterSetRNGStream(cl, 123); Res.SVM.B3    <- parLapply(cl, 1:R, SVM.B3)
+clusterSetRNGStream(cl, 123); Res.Med.B3     <- parLapply(cl, dat, run.one, fname = "Med.B3")
+clusterSetRNGStream(cl, 123); Res.RNSC.B3    <- parLapply(cl, dat, run.one, fname = "RNSC.B3")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.B3 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.B3")
+clusterSetRNGStream(cl, 123); Res.SOS.B3     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.B3")
+clusterSetRNGStream(cl, 123); Res.SVM.B3     <- parLapply(cl, dat, run.one, fname = "SVM.B3")
+
+
+save(Res.Med.B3, Res.RNSC.B3, Res.TF.RNSC.B3, Res.SOS.B3, Res.SVM.B3, file = "Res_B3.RData")
+rm(dat); invisible(clusterEvalQ(cl, gc())); gc()
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ========================================B4=======================================>>>>>>>>>>>>>>>>>>>
@@ -414,7 +409,7 @@ clusterSetRNGStream(cl, 123); Res.SVM.B3    <- parLapply(cl, 1:R, SVM.B3)
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
 
-p <- 2000
+
 K <- 4
 sigma1 <- diag(p)
 mu1 <- numeric(p)
@@ -429,10 +424,7 @@ n <- 100*K
 set.seed(123)
 
 
-a1 <- vector(mode = "list", length = R)
-a2 <- vector(mode = "list", length = R)
-b1 <- vector(mode = "list", length = R)
-b2 <- vector(mode = "list", length = R)
+dat <- vector(mode = "list", length = R)
 for (ii in 1:R) {
   X <- matrix(0,n,p)
   Y <- numeric(n)
@@ -450,19 +442,16 @@ for (ii in 1:R) {
   At <- matrix(rt(n*p,df=4),n,p)
   Bt <- matrix((-9)*rbinom(n*p,1,0.01),n,p)
   Xt <- Xt+At+Bt
-  a1[[ii]] <- X
-  a2[[ii]] <- Y
-  b1[[ii]] <- Xt
-  b2[[ii]] <- Yt
+  dat[[ii]] <- list(X = X, Y = Y, Xt = Xt, Yt = Yt)
 }
 
 h1 <- (1:40)*0.05; h2 <- (1:40)*0.05
 clusterExport(cl, vars)
-clusterSetRNGStream(cl, 123); Res.Med.B4    <- parLapply(cl, 1:R, Med.B4)
-clusterSetRNGStream(cl, 123); Res.RNSC.B4   <- parLapply(cl, 1:R, RNSC.B4)
-clusterSetRNGStream(cl, 123); Res.TF.RNSC.B4 <- parLapply(cl, 1:R, TF.RNSC.B4)
-clusterSetRNGStream(cl, 123); Res.SOS.B4    <- parLapply(cl, 1:R, SOS.Logistic.B4)
-clusterSetRNGStream(cl, 123); Res.SVM.B4    <- parLapply(cl, 1:R, SVM.B4)
+clusterSetRNGStream(cl, 123); Res.Med.B4     <- parLapply(cl, dat, run.one, fname = "Med.B4")
+clusterSetRNGStream(cl, 123); Res.RNSC.B4    <- parLapply(cl, dat, run.one, fname = "RNSC.B4")
+clusterSetRNGStream(cl, 123); Res.TF.RNSC.B4 <- parLapply(cl, dat, run.one, fname = "TF.RNSC.B4")
+clusterSetRNGStream(cl, 123); Res.SOS.B4     <- parLapply(cl, dat, run.one, fname = "SOS.Logistic.B4")
+clusterSetRNGStream(cl, 123); Res.SVM.B4     <- parLapply(cl, dat, run.one, fname = "SVM.B4")
 
 stopCluster(cl)
 
@@ -473,13 +462,6 @@ stopCluster(cl)
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 # ===============================================================================>>>>>>>>>>>>>>>>>>>
 
-
-
-save(Res.Med.A1, Res.RNSC.A1, Res.TF.RNSC.A1, Res.SOS.A1, Res.SVM.A1, file = "Res_A1.RData")
-save(Res.Med.A2, Res.RNSC.A2, Res.TF.RNSC.A2, Res.SOS.A2, Res.SVM.A2, file = "Res_A2.RData")
-save(Res.Med.A3, Res.RNSC.A3, Res.TF.RNSC.A3, Res.SOS.A3, Res.SVM.A3, file = "Res_A3.RData")
-save(Res.Med.A4, Res.RNSC.A4, Res.TF.RNSC.A4, Res.SOS.A4, Res.SVM.A4, file = "Res_A4.RData")
-save(Res.Med.B1, Res.RNSC.B1, Res.TF.RNSC.B1, Res.SOS.B1, Res.SVM.B1, file = "Res_B1.RData")
-save(Res.Med.B2, Res.RNSC.B2, Res.TF.RNSC.B2, Res.SOS.B2, Res.SVM.B2, file = "Res_B2.RData")
-save(Res.Med.B3, Res.RNSC.B3, Res.TF.RNSC.B3, Res.SOS.B3, Res.SVM.B3, file = "Res_B3.RData")
 save(Res.Med.B4, Res.RNSC.B4, Res.TF.RNSC.B4, Res.SOS.B4, Res.SVM.B4, file = "Res_B4.RData")
+
+

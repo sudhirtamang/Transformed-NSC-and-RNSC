@@ -8,7 +8,7 @@ huberOp<-function(x,u,H){
     Mu<-Mu+phi(x[i]-u,H)
   }
   Mu
-}
+} 
 phi<-function(x,H){
   a=x
   if(abs(x)>H){

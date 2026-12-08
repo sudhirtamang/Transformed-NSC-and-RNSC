@@ -72,7 +72,7 @@ for (text in c("N1", "N4", "N5")) {
         " C:",    ms(data.set, m$idx[2]),
         " IC:",   ms(data.set, m$idx[3]), "\n")
   }
-  cat("\n")
+  cat("\n")  
 }
 
 

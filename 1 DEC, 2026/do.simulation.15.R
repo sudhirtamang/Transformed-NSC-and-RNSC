@@ -1,4 +1,3 @@
-
 rm(list=ls())
 library(MASS)
 library(parallel)
@@ -33,7 +32,7 @@ run.rep <- function(ii, gen, methods) {
 
 
 
-RUNs <- 8
+RUNs <- 200
 p <- 2000
 p.contam <- 0.15
 d <- 10
